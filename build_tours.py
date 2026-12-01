@@ -13,7 +13,7 @@ from PIL import Image, ImageOps
 FACES = ('front', 'right', 'back', 'left', 'up', 'down')
 TILE = 512
 IMAGE_TYPES = {'.jpg', '.jpeg', '.png'}
-SLUG = re.compile(r'[a-z0-9][a-z0-9_-]{0,49}\Z')
+SLUG = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,49}\Z')
 # The reference camera export is 27,028 × 13,514 pixels.
 MAX_PIXELS = 400_000_000
 Image.MAX_IMAGE_PIXELS = MAX_PIXELS
@@ -86,7 +86,7 @@ def render_panorama(file, output, max_face):
 def build_tour(folder, site, max_face):
     slug = folder.name
     if not SLUG.fullmatch(slug):
-        raise ValueError(f'{slug}: назва папки має містити до 50 символів a–z, 0–9, дефіс або підкреслення.')
+        raise ValueError(f'{slug}: назва папки має містити до 50 латинських літер, цифр, дефісів або підкреслень.')
     photos = sorted((file for file in folder.iterdir() if file.is_file() and file.suffix.lower() in IMAGE_TYPES),
                     key=lambda file: file.name.casefold())
     if not photos:
