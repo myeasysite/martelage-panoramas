@@ -14,6 +14,7 @@ FACES = ('front', 'right', 'back', 'left', 'up', 'down')
 TILE = 512
 IMAGE_TYPES = {'.jpg', '.jpeg', '.png'}
 SLUG = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,49}\Z')
+EXPLICIT_SCENE = re.compile(r'pano[0-9]+\Z', re.IGNORECASE | re.ASCII)
 # The reference camera export is 27,028 × 13,514 pixels.
 MAX_PIXELS = 400_000_000
 Image.MAX_IMAGE_PIXELS = MAX_PIXELS
@@ -83,6 +84,21 @@ def render_panorama(file, output, max_face):
     return sizes
 
 
+def scene_names(photos):
+    explicit = [photo.stem for photo in photos if EXPLICIT_SCENE.fullmatch(photo.stem)]
+    reserved = {name.lower() for name in explicit}
+    if len(reserved) != len(explicit):
+        raise ValueError('У турі є повторені імена сцен. Krpano вважає Pano21 і pano21 одним іменем.')
+    names = []
+    for number, photo in enumerate(photos, 1):
+        if EXPLICIT_SCENE.fullmatch(photo.stem):
+            names.append(photo.stem)
+        else:
+            sequential = f'pano{number}'
+            names.append(f'pano_{number}' if sequential in reserved else sequential)
+    return names
+
+
 def build_tour(folder, site, max_face):
     slug = folder.name
     if not SLUG.fullmatch(slug):
@@ -91,6 +107,7 @@ def build_tour(folder, site, max_face):
                     key=lambda file: file.name.casefold())
     if not photos:
         raise ValueError(f'{slug}: додайте хоча б одне зображення JPG або PNG.')
+    names = scene_names(photos)
     angles = {}
     settings = folder / 'orientation.csv'
     if settings.is_file():
@@ -115,11 +132,11 @@ def build_tour(folder, site, max_face):
     ET.SubElement(root, 'include', url=f'%FIRSTXML%/{slug}_core.xml')
     ET.SubElement(root, 'include', url=f'%FIRSTXML%/{slug}_messages_en.xml')
     ET.SubElement(root, 'action', name='startup').text = (
-        'if(startscene == null, if(s != null, copy(startscene,s), set(startscene,pano1)));'
+        'if(scene[get(startscene)].name === null, copy(startscene,s));'
+        ' if(scene[get(startscene)].name === null, copy(startscene,scene[0].name));'
         ' mainloadsceneStartup(get(startscene));')
-    for number, photo in enumerate(photos, 1):
+    for number, (photo, scene_id) in enumerate(zip(photos, names, strict=True), 1):
         print(f'{slug} / {number}: {photo.name}', flush=True)
-        scene_id = f'pano{number}'
         asset_folder = f'panorama_{number:03d}'
         sizes = render_panorama(photo, data / asset_folder, max_face)
         heading = f'{angles.get(photo.name, 0):g}'
@@ -138,7 +155,7 @@ def build_tour(folder, site, max_face):
     for tree, name in ((root, slug), (core, f'{slug}_core'), (messages, f'{slug}_messages_en')):
         ET.indent(tree)
         ET.ElementTree(tree).write(data / f'{name}.xml', encoding='utf-8', xml_declaration=True)
-    return slug, [photo.name for photo in photos]
+    return slug, list(zip((photo.name for photo in photos), names, strict=True))
 
 
 def main():
@@ -156,7 +173,7 @@ def main():
     sections = []
     for slug, photos in tours:
         path = f'{slug}/{slug}data'
-        photos_html = ''.join(f'<li>{escape(photo)}</li>' for photo in photos)
+        photos_html = ''.join(f'<li>{escape(photo)} · <code>{escape(scene)}</code></li>' for photo, scene in photos)
         sections.append(f'<section><h2>{slug}</h2><dl><dt>Шлях</dt><dd><code data-path="{path}"></code></dd>'
                         f'<dt>Ім’я</dt><dd><code>{slug}</code></dd></dl><a href="{path}/{slug}.xml">XML туру</a>'
                         f'<h3>Порядок панорам</h3><ol>{photos_html}</ol></section>')
