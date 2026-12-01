@@ -44,8 +44,23 @@ jobs:
           export RCLONE_CONFIG_TOURS_SCOPE=drive.readonly
           export RCLONE_CONFIG_TOURS_ROOT_FOLDER_ID="$GOOGLE_DRIVE_FOLDER_ID"
           export RCLONE_CONFIG_TOURS_SERVICE_ACCOUNT_FILE="$key"
+          mkdir -p drive-input
           rclone copy tours: drive-input --max-depth 2 --ignore-case --drive-skip-shortcuts \
-            --include '*/*.jpg' --include '*/*.jpeg' --include '*/*.png' --include '*/orientation.csv'
+            --include '*.{jpg,jpeg,png}' --include 'orientation.csv'
+          photo_count=$(find drive-input -mindepth 2 -maxdepth 2 -type f \
+            \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' \) -printf '.' | wc -c)
+          if (( photo_count == 0 )); then
+            root_photo=$(find drive-input -maxdepth 1 -type f \
+              \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' \) -print -quit)
+            if [[ -n "$root_photo" ]]; then
+              message='Фотографії знайдено прямо в спільній папці. GOOGLE_DRIVE_FOLDER_ID має вказувати на батьківську папку, усередині якої лежить папка туру з фото.'
+            else
+              message='У спільній папці Drive не знайдено JPG, JPEG або PNG в підпапці туру. Перевірте GOOGLE_DRIVE_FOLDER_ID, доступ сервісного акаунта та чи завантажені самі фото, а не ярлики.'
+            fi
+            printf '::error::%s\n' "$message"
+            exit 1
+          fi
+          printf 'Завантажено фото з папок турів: %s\n' "$photo_count"
       - name: Build tours
         run: python build_tours.py drive-input site
       - uses: actions/upload-pages-artifact@v4
