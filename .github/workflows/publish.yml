@@ -46,7 +46,16 @@ jobs:
           export RCLONE_CONFIG_TOURS_SERVICE_ACCOUNT_FILE="$key"
           mkdir -p drive-input
           rclone copy tours: drive-input --max-depth 2 --ignore-case --drive-skip-shortcuts \
-            --include '*.{jpg,jpeg,png}' --include 'orientation.csv'
+            --include '*.{jpg,jpeg,png}' --include '*.{jpg,jpeg,png}"' --include 'orientation.csv'
+          while IFS= read -r -d '' photo; do
+            clean_name=${photo%\"}
+            if [[ -e "$clean_name" ]]; then
+              echo '::error::У папці є два фото з однаковою назвою після видалення кінцевої лапки.'
+              exit 1
+            fi
+            mv -- "$photo" "$clean_name"
+          done < <(find drive-input -maxdepth 2 -type f \
+            \( -iname '*.jpg"' -o -iname '*.jpeg"' -o -iname '*.png"' \) -print0)
           photo_count=$(find drive-input -mindepth 2 -maxdepth 2 -type f \
             \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' \) -printf '.' | wc -c)
           if (( photo_count == 0 )); then
